@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Table RAG — 链路追踪</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+SC:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#0a0a0a;--ink2:#3d3d3d;--ink3:#7a7a7a;--ink4:#aaa;
+  --bg:#f7f6f2;--bg2:#edecea;--bg3:#e2e0d8;--surface:#fff;
+  --border:rgba(0,0,0,0.08);
+  --r:8px;
+  /* span 颜色（与 SpanKind 对应） */
+  --c-pipeline:#534AB7;
+  --c-rag:#185FA5;
+  --c-llm:#993556;
+  --c-query:#BA7517;
+  --c-classify:#0F6E56;
+  --c-parse:#3B6D11;
+  --c-eval:#993C1D;
+  --c-other:#5F5E5A;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'IBM Plex Sans SC',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:13px;line-height:1.5}
+
+header{background:var(--ink);color:#fff;height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 1.5rem;position:sticky;top:0;z-index:100}
+.logo{font-size:15px;font-weight:500;display:flex;align-items:center;gap:10px}
+.logo-dot{width:8px;height:8px;border-radius:50%;background:#BA7517}
+.hdr-right{display:flex;align-items:center;gap:1rem}
+.live-dot{width:8px;height:8px;border-radius:50%;background:#27ae60;animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.hdr-tag{font-family:'IBM Plex Mono',monospace;font-size:11px;color:rgba(255,255,255,0.4)}
+.btn-sm{padding:.3rem .8rem;border:1px solid rgba(255,255,255,0.2);border-radius:5px;font-size:12px;color:rgba(255,255,255,0.7);background:none;cursor:pointer;font-family:inherit;transition:all .15s}
+.btn-sm:hover{background:rgba(255,255,255,0.1);color:#fff}
+
+/* Layout */
+.layout{display:grid;grid-template-columns:300px 1fr;height:calc(100vh - 52px)}
+
+/* Left: trace list */
+.trace-list{border-right:1px solid var(--border);overflow-y:auto;background:var(--surface)}
+.trace-list-head{padding:.75rem 1rem;border-bottom:1px solid var(--border);font-size:12px;font-weight:500;color:var(--ink3);letter-spacing:0.06em;display:flex;align-items:center;justify-content:space-between}
+.trace-count{font-family:'IBM Plex Mono',monospace;background:var(--bg2);padding:2px 7px;border-radius:10px;font-size:11px;color:var(--ink2)}
+.trace-item{padding:.65rem 1rem;border-bottom:1px solid var(--border);cursor:pointer;transition:background .15s}
+.trace-item:hover{background:var(--bg)}
+.trace-item.active{background:var(--bg2);border-left:3px solid var(--c-pipeline)}
+.trace-approach{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:500;padding:2px 7px;border-radius:10px;margin-bottom:.3rem}
+.trace-approach.skills  {background:#EEEDFE;color:#534AB7}
+.trace-approach.harness {background:#FAEEDA;color:#854F0B}
+.trace-approach.mcp     {background:#E1F5EE;color:#0F6E56}
+.trace-approach.eval    {background:#FCEBEB;color:#A32D2D}
+.trace-approach.load    {background:#EAF3DE;color:#3B6D11}
+.trace-approach.other   {background:#F1EFE8;color:#5F5E5A}
+.trace-q{font-size:12px;color:var(--ink2);margin-bottom:.2rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trace-meta{display:flex;gap:.5rem;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--ink3)}
+.trace-empty{padding:2rem 1rem;text-align:center;color:var(--ink3);font-size:12px}
+
+/* Right: detail panel */
+.detail{overflow-y:auto;padding:0}
+.detail-empty{display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:.5rem;color:var(--ink3)}
+.detail-empty .icon{font-size:2.5rem;opacity:.3}
+
+/* Trace detail */
+.trace-detail-head{padding:1rem 1.5rem;border-bottom:1px solid var(--border);background:var(--surface);position:sticky;top:0;z-index:10}
+.td-row1{display:flex;align-items:center;gap:.75rem;margin-bottom:.4rem}
+.trace-id-tag{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--ink3);background:var(--bg2);padding:2px 7px;border-radius:4px}
+.td-question{font-size:14px;font-weight:500;color:var(--ink)}
+.td-metrics{display:flex;gap:1.5rem;margin-top:.4rem}
+.metric{text-align:center}
+.metric-val{font-family:'IBM Plex Mono',monospace;font-size:16px;font-weight:500;color:var(--ink)}
+.metric-lbl{font-size:10px;color:var(--ink3);letter-spacing:0.06em}
+
+/* Section headers */
+.section{padding:.75rem 1.5rem;border-bottom:1px solid var(--border)}
+.section-title{font-size:11px;font-weight:500;letter-spacing:0.08em;color:var(--ink3);text-transform:uppercase;margin-bottom:.75rem}
+
+/* Waterfall */
+.waterfall-wrap{padding:1rem 1.5rem}
+.waterfall-title{font-size:11px;font-weight:500;letter-spacing:0.08em;color:var(--ink3);text-transform:uppercase;margin-bottom:.75rem;display:flex;align-items:center;gap:.5rem}
+.waterfall-legend{display:flex;gap:.75rem;flex-wrap:wrap;margin-bottom:.75rem}
+.legend-item{display:flex;align-items:center;gap:.3rem;font-size:11px;color:var(--ink3)}
+.legend-dot{width:8px;height:8px;border-radius:2px}
+
+/* Axis */
+.wf-axis{display:flex;border-bottom:1px solid var(--border);margin-bottom:.4rem;padding-left:220px}
+.wf-tick{flex:1;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--ink4);text-align:center}
+
+/* Span rows */
+.wf-row{display:flex;align-items:center;margin-bottom:3px;cursor:pointer;border-radius:4px;transition:background .1s}
+.wf-row:hover{background:var(--bg)}
+.wf-row.selected{background:var(--bg2)}
+.wf-label{width:220px;min-width:220px;padding:0 8px 0 0;display:flex;align-items:center;gap:4px;overflow:hidden}
+.wf-indent{flex-shrink:0;opacity:.25}
+.wf-kind-dot{width:8px;height:8px;border-radius:2px;flex-shrink:0}
+.wf-name{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wf-bar-area{flex:1;position:relative;height:20px}
+.wf-bar{position:absolute;height:14px;top:3px;border-radius:3px;min-width:3px;opacity:.85;transition:opacity .15s;display:flex;align-items:center;padding-left:4px}
+.wf-bar:hover{opacity:1}
+.wf-bar-label{font-family:'IBM Plex Mono',monospace;font-size:10px;color:#fff;white-space:nowrap;overflow:hidden;pointer-events:none}
+.wf-dur{min-width:60px;text-align:right;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--ink3);padding-left:6px}
+.wf-status-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.status-ok{background:#27ae60}.status-error{background:#e74c3c}.status-running{background:#f39c12;animation:pulse 1s infinite}
+
+/* Span detail panel */
+.span-detail{margin:0 1.5rem 1.5rem;border:1px solid var(--border);border-radius:var(--r);background:var(--surface)}
+.span-detail-head{padding:.65rem 1rem;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:.5rem}
+.span-detail-body{padding:1rem;display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+.span-detail-col{display:flex;flex-direction:column;gap:.5rem}
+.detail-row{display:flex;flex-direction:column;gap:.2rem}
+.detail-key{font-size:10px;color:var(--ink3);font-weight:500;letter-spacing:0.06em;text-transform:uppercase}
+.detail-val{font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--ink2);background:var(--bg);padding:.4rem .6rem;border-radius:4px;word-break:break-all;max-height:120px;overflow-y:auto;white-space:pre-wrap}
+.detail-val.long{max-height:200px}
+
+/* LLM calls summary */
+.llm-table{width:100%;border-collapse:collapse;font-size:12px}
+.llm-table th{padding:.4rem .6rem;text-align:left;font-weight:500;color:var(--ink3);font-size:10px;letter-spacing:0.06em;border-bottom:1px solid var(--border)}
+.llm-table td{padding:.4rem .6rem;border-bottom:1px solid var(--border);font-family:'IBM Plex Mono',monospace;color:var(--ink2)}
+.llm-table tr:last-child td{border-bottom:none}
+
+/* Events timeline */
+.events{display:flex;flex-direction:column;gap:.3rem}
+.event-item{display:flex;gap:.5rem;align-items:baseline;font-size:11px}
+.event-ts{font-family:'IBM Plex Mono',monospace;color:var(--ink3);min-width:55px}
+.event-name{color:var(--ink2)}
+.event-data{color:var(--ink3)}
+
+@media(max-width:900px){.layout{grid-template-columns:1fr}
+.trace-list{height:200px;overflow-y:auto}.detail{height:calc(100vh - 252px)}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><span class="logo-dot"></span>链路追踪 — Table RAG</div>
+  <div class="hdr-right">
+    <span class="live-dot" title="SSE 实时接收"></span>
+    <span class="hdr-tag" id="liveStatus">LIVE</span>
+    <button class="btn-sm" onclick="clearAll()">清空</button>
+    <a href="/" style="color:rgba(255,255,255,0.6);font-size:12px;text-decoration:none">← 返回看板</a>
+  </div>
+</header>
+
+<div class="layout">
+  <!-- 左: trace 列表 -->
+  <div class="trace-list">
+    <div class="trace-list-head">
+      近期 Traces
+      <span class="trace-count" id="traceCount">0</span>
+    </div>
+    <div id="traceListBody"><div class="trace-empty">等待追踪数据...<br>运行一次查询后即可看到</div></div>
+  </div>
+
+  <!-- 右: 详情 -->
+  <div class="detail" id="detailPanel">
+    <div class="detail-empty">
+      <div class="icon">◈</div>
+      <div>点击左侧 Trace 查看详细链路</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── 颜色 & 工具 ────────────────────────────────────────────────────
+const KIND_COLOR = {
+  pipeline:"#534AB7", rag:"#185FA5", llm:"#993556",
+  query:"#BA7517", classify:"#0F6E56", parse:"#3B6D11",
+  eval:"#993C1D", other:"#5F5E5A"
+};
+const fmt = n => n >= 1000 ? (n/1000).toFixed(1)+'s' : Math.round(n)+'ms';
+const formatTime = w => new Date(w*1000).toLocaleTimeString('zh-CN');
+
+// ── 状态 ───────────────────────────────────────────────────────────
+let traces    = {};   // trace_id → summary
+let activeId  = null;
+let activeSpanId = null;
+
+// ── SSE 订阅 ────────────────────────────────────────────────────────
+function connectSSE() {
+  const es = new EventSource('/api/traces/stream');
+  es.onmessage = e => {
+    const summary = JSON.parse(e.data);
+    traces[summary.trace_id] = summary;
+    renderTraceList();
+    // 如果没有 active trace，自动选最新的
+    if (!activeId) loadTrace(summary.trace_id);
+  };
+  es.onerror = () => {
+    document.getElementById('liveStatus').textContent = 'RECONNECTING';
+    setTimeout(connectSSE, 3000);
+  };
+  es.onopen = () => document.getElementById('liveStatus').textContent = 'LIVE';
+}
+
+// ── Trace 列表渲染 ─────────────────────────────────────────────────
+function renderTraceList() {
+  const sorted = Object.values(traces).sort((a,b) => b.total_ms - a.total_ms || 0);
+  document.getElementById('traceCount').textContent = sorted.length;
+  if (!sorted.length) {
+    document.getElementById('traceListBody').innerHTML =
+      '<div class="trace-empty">等待追踪数据...<br>运行一次查询后即可看到</div>';
+    return;
+  }
+  document.getElementById('traceListBody').innerHTML = sorted.map(t => `
+    <div class="trace-item ${t.trace_id === activeId ? 'active' : ''}"
+         onclick="loadTrace('${t.trace_id}')">
+      <div><span class="trace-approach ${t.approach}">${t.approach}</span></div>
+      <div class="trace-q">${t.question || '—'}</div>
+      <div class="trace-meta">
+        <span>${fmt(t.total_ms || 0)}</span>
+        <span>·</span>
+        <span>${t.spans || 0} spans</span>
+        <span>·</span>
+        <span>${t.llm_calls || 0} LLM</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+// ── 加载 Trace 详情 ────────────────────────────────────────────────
+async function loadTrace(traceId) {
+  activeId     = traceId;
+  activeSpanId = null;
+  renderTraceList();
+  const r = await fetch(`/api/traces/${traceId}`);
+  if (!r.ok) { console.error('trace not found'); return; }
+  const d = await r.json();
+  renderDetail(d);
+}
+
+// ── 详情渲染 ───────────────────────────────────────────────────────
+function renderDetail(d) {
+  const panel    = document.getElementById('detailPanel');
+  const totalMs  = d.total_ms || 0;
+  const spans    = d.flat_spans || [];
+  const llmSum   = d.llm_summary || {};
+
+  // 计算瀑布图时间轴刻度
+  const tickCount  = 5;
+  const tickValues = Array.from({length: tickCount+1}, (_,i) => Math.round(totalMs * i / tickCount));
+
+  panel.innerHTML = `
+    <!-- 头部 -->
+    <div class="trace-detail-head">
+      <div class="td-row1">
+        <span class="trace-approach ${d.approach}" style="font-size:12px">${d.approach}</span>
+        <span class="trace-id-tag">${d.trace_id}</span>
+      </div>
+      <div class="td-question">${d.question || '—'}</div>
+      <div class="td-metrics">
+        <div class="metric"><div class="metric-val">${fmt(totalMs)}</div><div class="metric-lbl">总耗时</div></div>
+        <div class="metric"><div class="metric-val">${d.span_count}</div><div class="metric-lbl">Spans</div></div>
+        <div class="metric"><div class="metric-val">${llmSum.count || 0}</div><div class="metric-lbl">LLM 调用</div></div>
+        <div class="metric"><div class="metric-val">${fmt(llmSum.total_ms || 0)}</div><div class="metric-lbl">LLM 耗时</div></div>
+      </div>
+    </div>
+
+    <!-- 图例 -->
+    <div class="waterfall-wrap">
+      <div class="waterfall-title">
+        瀑布图 — 执行链路
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:10px;font-weight:400;color:var(--ink3)">点击 span 查看详情</span>
+      </div>
+      <div class="waterfall-legend">
+        ${Object.entries(KIND_COLOR).map(([k,c]) =>
+          `<div class="legend-item"><div class="legend-dot" style="background:${c}"></div>${k}</div>`
+        ).join('')}
+      </div>
+
+      <!-- 时间轴 -->
+      <div class="wf-axis">
+        ${tickValues.map(v => `<div class="wf-tick">${fmt(v)}</div>`).join('')}
+      </div>
+
+      <!-- Span 行 -->
+      <div id="waterfallRows">
+        ${spans.map(s => renderSpanRow(s, totalMs)).join('')}
+      </div>
+    </div>
+
+    <!-- 选中 Span 详情 -->
+    <div id="spanDetailArea"></div>
+
+    <!-- LLM 调用汇总 -->
+    ${llmSum.calls?.length ? `
+    <div class="section">
+      <div class="section-title">LLM 调用明细</div>
+      <table class="llm-table">
+        <tr><th>名称</th><th>模型</th><th>耗时</th><th>Prompt 长度</th><th>输出长度</th></tr>
+        ${llmSum.calls.map(c => `
+          <tr>
+            <td>${c.name}</td>
+            <td>${c.model || '—'}</td>
+            <td>${fmt(c.duration_ms)}</td>
+            <td>${c.prompt_len || 0}</td>
+            <td>${c.output_len || 0}</td>
+          </tr>
+        `).join('')}
+      </table>
+    </div>` : ''}
+  `;
+
+  // 绑定 span 行点击
+  panel.querySelectorAll('.wf-row').forEach(row => {
+    row.addEventListener('click', () => {
+      const sid = row.dataset.spanId;
+      const span = spans.find(s => s.span_id === sid);
+      if (span) showSpanDetail(span);
+    });
+  });
+}
+
+function renderSpanRow(s, totalMs) {
+  const depth    = s.parent_id ? 1 : 0;
+  const color    = KIND_COLOR[s.kind] || KIND_COLOR.other;
+  const left     = totalMs > 0 ? (s.start_offset_ms / totalMs * 100).toFixed(2) : 0;
+  const width    = totalMs > 0 ? Math.max(0.4, (s.duration_ms  / totalMs * 100)).toFixed(2) : 0;
+  const statusCls= s.status === 'ok' ? 'status-ok' : s.status === 'error' ? 'status-error' : 'status-running';
+  const shortName= s.name.length > 28 ? s.name.slice(0,25)+'…' : s.name;
+
+  return `
+    <div class="wf-row ${s.span_id === activeSpanId ? 'selected' : ''}"
+         data-span-id="${s.span_id}">
+      <div class="wf-label">
+        <span class="wf-indent" style="width:${depth*16}px;display:inline-block"></span>
+        <div class="wf-kind-dot" style="background:${color}"></div>
+        <span class="wf-name" title="${s.name}">${shortName}</span>
+      </div>
+      <div class="wf-bar-area">
+        <div class="wf-bar" style="left:${left}%;width:${width}%;background:${color}"
+             title="${s.name}: ${fmt(s.duration_ms)}">
+          <span class="wf-bar-label">${s.duration_ms > 80 ? fmt(s.duration_ms) : ''}</span>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:.3rem">
+        <div class="wf-status-dot ${statusCls}"></div>
+        <span class="wf-dur">${fmt(s.duration_ms)}</span>
+      </div>
+    </div>
+  `;
+}
+
+function showSpanDetail(s) {
+  activeSpanId = s.span_id;
+  // 更新选中样式
+  document.querySelectorAll('.wf-row').forEach(r => {
+    r.classList.toggle('selected', r.dataset.spanId === s.span_id);
+  });
+
+  const color    = KIND_COLOR[s.kind] || KIND_COLOR.other;
+  const inputs   = s.inputs  ? JSON.stringify(s.inputs,  null, 2) : '—';
+  const outputs  = s.outputs ? JSON.stringify(s.outputs, null, 2) : '—';
+  const meta     = s.metadata? JSON.stringify(s.metadata,null, 2) : '—';
+  const events   = s.events || [];
+
+  document.getElementById('spanDetailArea').innerHTML = `
+    <div class="span-detail">
+      <div class="span-detail-head">
+        <div class="wf-kind-dot" style="background:${color}"></div>
+        <strong style="font-size:13px">${s.name}</strong>
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--ink3);margin-left:auto">${s.span_id}</span>
+        <span class="trace-approach ${s.kind}" style="font-size:11px">${s.kind}</span>
+        <span class="wf-status-dot ${s.status === 'ok' ? 'status-ok' : s.status === 'error' ? 'status-error' : 'status-running'}"></span>
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:500">${fmt(s.duration_ms)}</span>
+      </div>
+      <div class="span-detail-body">
+        <div class="span-detail-col">
+          <div class="detail-row">
+            <div class="detail-key">Inputs</div>
+            <div class="detail-val">${escHtml(inputs)}</div>
+          </div>
+          <div class="detail-row">
+            <div class="detail-key">Metadata</div>
+            <div class="detail-val">${escHtml(meta)}</div>
+          </div>
+        </div>
+        <div class="span-detail-col">
+          <div class="detail-row">
+            <div class="detail-key">Outputs</div>
+            <div class="detail-val long">${escHtml(outputs)}</div>
+          </div>
+          ${s.error_msg ? `<div class="detail-row">
+            <div class="detail-key" style="color:#e74c3c">Error</div>
+            <div class="detail-val" style="color:#e74c3c">${escHtml(s.error_msg)}</div>
+          </div>` : ''}
+          ${events.length ? `<div class="detail-row">
+            <div class="detail-key">Events</div>
+            <div class="events">${events.map(e =>
+              `<div class="event-item">
+                <span class="event-ts">+${e.ts_ms}ms</span>
+                <span class="event-name">${e.name}</span>
+                ${Object.keys(e.data||{}).length ?
+                  `<span class="event-data">${JSON.stringify(e.data)}</span>` : ''}
+              </div>`
+            ).join('')}</div>
+          </div>` : ''}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ── 清空 ────────────────────────────────────────────────────────────
+async function clearAll() {
+  await fetch('/api/traces', {method:'DELETE'});
+  traces   = {};
+  activeId = null;
+  renderTraceList();
+  document.getElementById('detailPanel').innerHTML = `
+    <div class="detail-empty">
+      <div class="icon">◈</div>
+      <div>点击左侧 Trace 查看详细链路</div>
+    </div>`;
+}
+
+// ── 初始化 ──────────────────────────────────────────────────────────
+(async () => {
+  // 拉历史 traces
+  try {
+    const r = await fetch('/api/traces?limit=100');
+    const d = await r.json();
+    d.traces.forEach(t => traces[t.trace_id] = t);
+    renderTraceList();
+    if (d.traces.length) loadTrace(d.traces[0].trace_id);
+  } catch(e) {}
+  // 订阅实时
+  connectSSE();
+})();
+</script>
+</body>
+</html>

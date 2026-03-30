@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Table RAG — 三方式对比</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+SC:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#0a0a0a;--ink2:#3d3d3d;--ink3:#7a7a7a;
+  --bg:#f7f6f2;--bg2:#edecea;--surface:#fff;
+  --purple:#534AB7;--purple-l:#EEEDFE;--purple-d:#3C3489;
+  --teal:#0F6E56;--teal-l:#E1F5EE;
+  --amber:#BA7517;--amber-l:#FAEEDA;
+  --green:#3B6D11;--green-l:#EAF3DE;
+  --red:#A32D2D;--red-l:#FCEBEB;
+  --border:rgba(0,0,0,0.08);--radius:10px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'IBM Plex Sans SC',system-ui,sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;font-size:14px;line-height:1.6}
+header{background:var(--ink);color:#fff;padding:0 2rem;height:56px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:50}
+.logo{font-size:16px;font-weight:500;letter-spacing:0.02em;display:flex;align-items:center;gap:10px}
+.logo-dot{width:10px;height:10px;border-radius:50%;background:var(--amber)}
+.hdr-right{display:flex;align-items:center;gap:1rem}
+.hdr-tag{font-family:'IBM Plex Mono',monospace;font-size:11px;color:rgba(255,255,255,0.4)}
+.trace-link{font-size:12px;color:rgba(255,255,255,0.6);text-decoration:none;padding:.3rem .7rem;border:1px solid rgba(255,255,255,0.2);border-radius:5px;transition:all .15s}
+.trace-link:hover{background:rgba(255,255,255,0.1);color:#fff}
+main{max-width:1280px;margin:0 auto;padding:1.5rem;display:grid;grid-template-columns:280px 1fr;gap:1.5rem;align-items:start}
+aside{display:flex;flex-direction:column;gap:1rem;position:sticky;top:72px}
+.content{display:flex;flex-direction:column;gap:1rem}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+.card-head{padding:.75rem 1rem;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.card-title{font-weight:500;font-size:13px;color:var(--ink);letter-spacing:0.02em}
+.card-body{padding:1rem}
+.drop-zone{border:1.5px dashed var(--border);border-radius:var(--radius);padding:1.5rem;text-align:center;cursor:pointer;transition:all .2s;background:var(--bg)}
+.drop-zone:hover,.drop-zone.over{border-color:var(--purple);background:var(--purple-l)}
+.drop-zone .icon{font-size:1.5rem;margin-bottom:.5rem;display:block}
+.drop-zone p{font-size:12px;color:var(--ink3)}
+.table-item{display:flex;align-items:center;justify-content:space-between;padding:.5rem .75rem;background:var(--bg);border-radius:6px;margin-bottom:.4rem;font-size:12px}
+.table-id{font-family:'IBM Plex Mono',monospace;color:var(--purple-d);font-weight:500}
+.table-meta{color:var(--ink3)}
+.badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:20px;font-size:10px;font-weight:500;letter-spacing:0.04em}
+.badge-indexed{background:var(--green-l);color:var(--green)}
+.badge-pending{background:var(--amber-l);color:var(--amber)}
+input,select,textarea{font-family:inherit;font-size:13px;border:1px solid var(--border);border-radius:6px;padding:.5rem .75rem;color:var(--ink);background:var(--surface);width:100%;outline:none;transition:border-color .2s}
+input:focus,select:focus,textarea:focus{border-color:var(--purple)}
+textarea{resize:vertical;min-height:80px}
+label{font-size:12px;color:var(--ink3);display:block;margin-bottom:.3rem;font-weight:500}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:.5rem 1.2rem;border-radius:7px;font-size:13px;font-weight:500;cursor:pointer;border:none;transition:all .18s}
+.btn-primary{background:var(--ink);color:#fff}
+.btn-primary:hover:not(:disabled){background:#222;transform:translateY(-1px);box-shadow:0 4px 16px rgba(0,0,0,0.15)}
+.btn-secondary{background:var(--bg2);color:var(--ink);border:1px solid var(--border)}
+.btn-secondary:hover:not(:disabled){background:#e0dede}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.approach-tabs{display:flex;gap:0;border-bottom:2px solid var(--bg2)}
+.approach-tab{padding:.55rem 1.2rem;font-size:13px;font-weight:500;border:none;background:none;cursor:pointer;color:var(--ink3);border-bottom:2px solid transparent;margin-bottom:-2px;transition:all .2s;border-radius:6px 6px 0 0}
+.approach-tab.active{color:var(--ink);border-bottom-color:var(--purple)}
+.approach-tab:hover:not(.active){color:var(--ink2);background:var(--bg)}
+.approach-panel{display:none}.approach-panel.active{display:block}
+.result-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:.75rem;margin-top:.75rem}
+.result-card{border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.result-card-head{padding:.6rem .9rem;display:flex;align-items:center;justify-content:space-between;font-size:12px}
+.result-card.purple .result-card-head{background:var(--purple-l);color:var(--purple-d)}
+.result-card.teal   .result-card-head{background:var(--teal-l);color:var(--teal)}
+.result-card.amber  .result-card-head{background:var(--amber-l);color:var(--amber)}
+.result-card.green  .result-card-head{background:var(--green-l);color:var(--green)}
+.result-card-body{padding:.9rem;font-size:13px;color:var(--ink2);line-height:1.7;max-height:260px;overflow-y:auto}
+.latency-tag{font-family:'IBM Plex Mono',monospace;font-size:11px;padding:2px 6px;background:rgba(0,0,0,0.06);border-radius:4px}
+.trace-tag{font-family:'IBM Plex Mono',monospace;font-size:10px;padding:2px 6px;background:var(--purple-l);color:var(--purple-d);border-radius:4px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:3px}
+.trace-tag:hover{background:var(--purple);color:#fff}
+.eval-winner{display:flex;align-items:center;gap:.75rem;padding:.75rem 1rem;background:var(--green-l);border-radius:8px;margin-bottom:.75rem}
+.eval-winner-label{font-size:12px;color:var(--green);font-weight:500}
+.eval-winner-name{font-family:'IBM Plex Mono',monospace;font-size:15px;font-weight:500;color:var(--green)}
+.score-row{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin-top:.75rem}
+.score-card{background:var(--bg);border-radius:7px;padding:.65rem .75rem;text-align:center}
+.score-num{font-size:1.4rem;font-weight:600;font-family:'IBM Plex Mono',monospace;color:var(--ink)}
+.score-dim{font-size:10px;color:var(--ink3);letter-spacing:0.05em}
+.strategy-row{display:flex;align-items:center;justify-content:space-between;padding:.4rem .75rem;border-radius:6px;font-size:12px;margin-bottom:.3rem}
+.strategy-row.winner{background:var(--green-l)}
+.strategy-name{font-family:'IBM Plex Mono',monospace;color:var(--ink2)}
+.strategy-bar-wrap{flex:1;margin:0 .75rem;height:6px;background:var(--bg2);border-radius:3px;overflow:hidden}
+.strategy-bar{height:100%;background:var(--purple);border-radius:3px;transition:width .5s ease}
+.strategy-bar.winner-bar{background:var(--green)}
+.compare-answer{padding:.9rem;background:var(--bg);border-radius:8px;font-size:13px;color:var(--ink2);line-height:1.8;border-left:3px solid var(--purple);margin-bottom:.5rem}
+.compare-answer.teal-bar{border-color:var(--teal)}
+.compare-answer.amber-bar{border-color:var(--amber)}
+.spinner{width:16px;height:16px;border:2px solid rgba(0,0,0,0.1);border-top-color:var(--purple);border-radius:50%;animation:spin .7s linear infinite;display:inline-block}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-row{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink3);padding:.5rem 0}
+.llm-row{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+.llm-info{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--ink3);margin-top:.4rem}
+.trace-ids-bar{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.5rem;padding:.5rem .75rem;background:var(--bg);border-radius:6px;align-items:center}
+.trace-ids-label{font-size:11px;color:var(--ink3)}
+@media(max-width:900px){main{grid-template-columns:1fr}aside{position:static}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><span class="logo-dot"></span>Table RAG — 三方式对比</div>
+  <div class="hdr-right">
+    <span class="hdr-tag">MCP · SKILLS · HARNESS</span>
+    <a href="/traces" class="trace-link">◈ 链路追踪</a>
+  </div>
+</header>
+<main>
+<!-- ── 左侧栏 ── -->
+<aside>
+  <div class="card">
+    <div class="card-head"><span class="card-title">数据加载</span></div>
+    <div class="card-body">
+      <div class="drop-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+        <span class="icon">📊</span>
+        <p>拖拽 Excel / CSV 文件<br>或点击选择</p>
+      </div>
+      <input type="file" id="fileInput" accept=".xlsx,.xls,.csv,.tsv" style="display:none">
+      <div id="tableList" style="margin-top:.75rem"></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><span class="card-title">LLM 配置</span></div>
+    <div class="card-body">
+      <div style="margin-bottom:.5rem">
+        <label>Provider</label>
+        <select id="llmProvider" onchange="updateLLMModel()">
+          <option value="deepseek">DeepSeek API</option>
+          <option value="ollama">Ollama 本地</option>
+          <option value="openai_compat">OpenAI-compat</option>
+        </select>
+      </div>
+      <div class="llm-row" style="margin-bottom:.5rem">
+        <div><label>Model</label><input id="llmModel" value="deepseek-chat"></div>
+        <div><label>API Key</label><input id="llmKey" type="password" placeholder="sk-..."></div>
+      </div>
+      <button class="btn btn-secondary" onclick="setLLM()" style="width:100%">应用配置</button>
+      <div class="llm-info" id="llmInfo">未配置</div>
+    </div>
+  </div>
+</aside>
+<!-- ── 主内容 ── -->
+<div class="content">
+  <div class="card">
+    <div class="card-head"><span class="card-title">查询输入</span></div>
+    <div class="card-body">
+      <div style="margin-bottom:.75rem">
+        <label>问题</label>
+        <textarea id="question" placeholder="例：各地区销售总额是多少？为什么华西表现差？">各地区的销售总额是多少？哪个最高？</textarea>
+      </div>
+      <div style="display:flex;gap:.75rem;align-items:flex-end">
+        <div style="flex:1"><label>Table ID（可选）</label><input id="tableId" placeholder="留空则全局检索"></div>
+        <div><label>Top-K</label><input id="topK" type="number" value="8" style="width:70px"></div>
+        <button class="btn btn-primary" id="runBtn" onclick="runCompare()">▶ 对比运行</button>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head">
+      <div class="approach-tabs" id="resultTabs">
+        <button class="approach-tab active" onclick="switchTab(this,'tabCompare')">综合对比</button>
+        <button class="approach-tab" onclick="switchTab(this,'tabSkills')">Skills Agent</button>
+        <button class="approach-tab" onclick="switchTab(this,'tabHarness')">Harness 策略</button>
+        <button class="approach-tab" onclick="switchTab(this,'tabEval')">评估报告</button>
+      </div>
+    </div>
+    <div class="card-body">
+      <!-- 综合对比 -->
+      <div class="approach-panel active" id="tabCompare">
+        <div id="compareContent"><p style="color:var(--ink3);font-size:13px">运行查询后在此查看三种方式的回答对比</p></div>
+      </div>
+      <!-- Skills -->
+      <div class="approach-panel" id="tabSkills">
+        <div style="margin-bottom:.75rem;display:flex;gap:.5rem">
+          <select id="forceSkill" style="width:220px">
+            <option value="">自动分类</option>
+            <option value="stat_analysis">stat_analysis — 统计</option>
+            <option value="semantic_search">semantic_search — 检索</option>
+            <option value="complex_reasoning">complex_reasoning — 推理</option>
+          </select>
+          <button class="btn btn-secondary" onclick="runSkillsOnly()">单独运行 Skills</button>
+        </div>
+        <div id="skillsContent"><p style="color:var(--ink3);font-size:13px">Skills Agent 结果将在此显示</p></div>
+      </div>
+      <!-- Harness -->
+      <div class="approach-panel" id="tabHarness">
+        <div style="margin-bottom:.75rem;display:flex;gap:.5rem;flex-wrap:wrap">
+          <button class="btn btn-secondary" onclick="runHarness('rag_only')">RAG Only</button>
+          <button class="btn btn-secondary" onclick="runHarness('query_only')">Query Only</button>
+          <button class="btn btn-secondary" onclick="runHarness('rag_plus_query')">RAG+Query</button>
+          <button class="btn btn-secondary" onclick="runHarness('chain_of_thought')">CoT</button>
+          <button class="btn btn-primary"   onclick="runHarness(null)">全部运行</button>
+        </div>
+        <div id="harnessContent"><p style="color:var(--ink3);font-size:13px">选择策略运行</p></div>
+      </div>
+      <!-- 评估 -->
+      <div class="approach-panel" id="tabEval">
+        <div id="evalContent"><p style="color:var(--ink3);font-size:13px">评估报告将在此显示</p></div>
+      </div>
+    </div>
+  </div>
+</div>
+</main>
+<script>
+// ── 文件上传 ──────────────────────────────────────────────────────
+const dropZone  = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+dropZone.addEventListener('dragover',e=>{e.preventDefault();dropZone.classList.add('over')});
+dropZone.addEventListener('dragleave',()=>dropZone.classList.remove('over'));
+dropZone.addEventListener('drop',e=>{e.preventDefault();dropZone.classList.remove('over');uploadFile(e.dataTransfer.files[0])});
+fileInput.addEventListener('change',()=>fileInput.files[0]&&uploadFile(fileInput.files[0]));
+
+async function uploadFile(f){
+  const fd=new FormData();fd.append('file',f);
+  dropZone.innerHTML='<div class="loading-row"><span class="spinner"></span> 上传中...</div>';
+  const r=await fetch('/api/load',{method:'POST',body:fd});
+  const d=await r.json();
+  renderTableList(d.tables||[]);
+  dropZone.innerHTML='<span class="icon">📊</span><p>拖拽 Excel / CSV 文件<br>或点击选择</p>';
+}
+function renderTableList(tables){
+  const list=document.getElementById('tableList');
+  list.innerHTML=tables.map(t=>`
+    <div class="table-item">
+      <div><div class="table-id">${t.table_id}</div><div class="table-meta">${t.rows}行·${t.columns?.length||0}列</div></div>
+      <span class="badge ${t.indexed?'badge-indexed':'badge-pending'}">${t.indexed?'已索引':'未索引'}</span>
+    </div>`).join('');
+  if(tables[0])document.getElementById('tableId').value=tables[0].table_id;
+}
+
+// ── LLM ───────────────────────────────────────────────────────────
+function updateLLMModel(){
+  const p=document.getElementById('llmProvider').value;
+  const m=document.getElementById('llmModel');
+  if(p==='deepseek')m.value='deepseek-chat';
+  if(p==='ollama')  m.value='llama3';
+}
+async function setLLM(){
+  const r=await fetch('/api/set_llm',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({provider:document.getElementById('llmProvider').value,
+      model:document.getElementById('llmModel').value,api_key:document.getElementById('llmKey').value})});
+  const d=await r.json();
+  document.getElementById('llmInfo').textContent=`${d.config?.provider}/${d.config?.model} · key=${d.config?.api_key?'✓':'✗'}`;
+}
+
+// ── 综合对比 ──────────────────────────────────────────────────────
+async function runCompare(){
+  const btn=document.getElementById('runBtn');
+  btn.disabled=true;btn.innerHTML='<span class="spinner"></span> 运行中...';
+  document.getElementById('compareContent').innerHTML=loading('并行运行三种方式...');
+  const body={question:document.getElementById('question').value,
+    table_id:document.getElementById('tableId').value||null,
+    top_k:parseInt(document.getElementById('topK').value)||8};
+  try{
+    const r=await fetch('/api/compare',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const d=await r.json();
+    renderCompare(d);
+    if(d.evaluation)renderEval(d.evaluation);
+    if(d.skills)    renderSkillsResult({approach:'skills',...d.skills});
+    if(d.harness)   renderHarnessResults(d.harness);
+    // 显示 trace IDs
+    if(d.trace_ids) renderTraceIds(d.trace_ids,'compareContent');
+  }catch(e){document.getElementById('compareContent').innerHTML=`<p style="color:var(--red)">错误: ${e.message}</p>`}
+  btn.disabled=false;btn.innerHTML='▶ 对比运行';
+}
+function loading(msg){return`<div class="loading-row"><span class="spinner"></span>${msg}</div>`}
+
+function renderCompare(d){
+  const pairs=[
+    {label:'Skills Agent',color:'purple',answer:d.skills?.answer,extra:`skill=${d.skills?.skill}·${d.skills?.latency_ms?.toFixed(0)}ms`,tid:d.trace_ids?.skills},
+    {label:'RAG+Query',   color:'teal',  answer:d.harness?.rag_plus_query?.answer,   extra:`${d.harness?.rag_plus_query?.latency_ms?.toFixed(0)}ms`,  tid:null},
+    {label:'Chain of Thought',color:'amber',answer:d.harness?.chain_of_thought?.answer,extra:`${d.harness?.chain_of_thought?.latency_ms?.toFixed(0)}ms`,tid:null},
+  ];
+  document.getElementById('compareContent').innerHTML=pairs.map(p=>`
+    <div style="margin-bottom:.75rem">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.3rem">
+        <span style="font-size:12px;font-weight:500;color:var(--${p.color})">${p.label}</span>
+        <div style="display:flex;gap:.5rem;align-items:center">
+          <span class="latency-tag">${p.extra||''}</span>
+          ${p.tid?`<a class="trace-tag" href="/traces" onclick="openTrace('${p.tid}')">◈ trace</a>`:''}
+        </div>
+      </div>
+      <div class="compare-answer ${p.color==='teal'?'teal-bar':p.color==='amber'?'amber-bar':''}" style="border-color:var(--${p.color})">
+        ${p.answer||'<em style="color:var(--ink3)">无回答</em>'}
+      </div>
+    </div>`).join('');
+}
+
+function renderTraceIds(ids, containerId){
+  const entries=Object.entries(ids).filter(([,v])=>v);
+  if(!entries.length)return;
+  const bar=document.createElement('div');
+  bar.className='trace-ids-bar';
+  bar.innerHTML=`<span class="trace-ids-label">链路追踪</span>`+
+    entries.map(([k,tid])=>`<a class="trace-tag" href="/traces" onclick="openTrace('${tid}')" target="_blank">◈ ${k}</a>`).join('');
+  document.getElementById(containerId).appendChild(bar);
+}
+
+function openTrace(traceId){
+  // 在新标签打开 trace viewer 并选中对应 trace
+  sessionStorage.setItem('openTraceId', traceId);
+}
+
+// ── Skills ────────────────────────────────────────────────────────
+async function runSkillsOnly(){
+  document.getElementById('skillsContent').innerHTML=loading('Skills Agent 分析中...');
+  const body={question:document.getElementById('question').value,
+    table_id:document.getElementById('tableId').value||null,
+    force_skill:document.getElementById('forceSkill').value||null};
+  const r=await fetch('/api/skills',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const d=await r.json();
+  renderSkillsResult(d);
+  switchTab(document.querySelectorAll('.approach-tab')[1],'tabSkills');
+}
+function renderSkillsResult(d){
+  document.getElementById('skillsContent').innerHTML=`
+    <div style="display:flex;gap:.5rem;margin-bottom:.75rem;flex-wrap:wrap">
+      <span class="badge" style="background:var(--purple-l);color:var(--purple-d)">skill: ${d.skill||'-'}</span>
+      <span class="badge" style="background:var(--bg2);color:var(--ink2)">strategy: ${d.strategy||'-'}</span>
+      <span class="latency-tag">${d.latency_ms?.toFixed(0)||0}ms</span>
+      ${d.trace_id?`<a class="trace-tag" href="/traces?trace=${d.trace_id}" target="_blank">◈ trace</a>`:''}
+    </div>
+    <div class="compare-answer">${d.answer||'<em>无回答</em>'}</div>`;
+}
+
+// ── Harness ───────────────────────────────────────────────────────
+const STRATEGY_COLORS={rag_only:'purple',query_only:'teal',rag_plus_query:'green',chain_of_thought:'amber'};
+async function runHarness(strategy){
+  document.getElementById('harnessContent').innerHTML=loading('Harness 运行中...');
+  const body={question:document.getElementById('question').value,
+    table_id:document.getElementById('tableId').value||null,
+    top_k:parseInt(document.getElementById('topK').value)||8, strategy};
+  const r=await fetch('/api/harness',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const d=await r.json();
+  const results=strategy?{[strategy]:d}:(d.results||{});
+  renderHarnessResults(results, d.trace_id);
+  switchTab(document.querySelectorAll('.approach-tab')[2],'tabHarness');
+}
+function renderHarnessResults(results, traceId){
+  document.getElementById('harnessContent').innerHTML=
+    `<div class="result-grid">${Object.entries(results).map(([k,v])=>`
+      <div class="result-card ${STRATEGY_COLORS[k]||'purple'}">
+        <div class="result-card-head">
+          <span style="font-weight:500">${k}</span>
+          <div style="display:flex;gap:.4rem;align-items:center">
+            <span class="latency-tag">${v.latency_ms?.toFixed(0)||0}ms</span>
+            ${traceId?`<a class="trace-tag" href="/traces" target="_blank">◈</a>`:''}
+          </div>
+        </div>
+        <div class="result-card-body">${v.error?`<span style="color:var(--red)">${v.error}</span>`:(v.answer||'无回答')}</div>
+      </div>`).join('')}</div>`;
+}
+
+// ── 评估 ──────────────────────────────────────────────────────────
+function renderEval(ev){
+  if(!ev)return;
+  const scores=ev.scores||{}, ranking=ev.ranking||[], winner=ev.winner||'-';
+  const rows=ranking.map((name,i)=>{
+    const sc=scores[name]||{};
+    const overall=sc.overall_adj||sc.overall||0;
+    return`<div class="strategy-row ${i===0?'winner':''}">
+      <span class="strategy-name">${name}</span>
+      <div class="strategy-bar-wrap"><div class="${i===0?'strategy-bar winner-bar':'strategy-bar'}" style="width:${overall*10}%"></div></div>
+      <span style="font-family:'IBM Plex Mono',monospace;font-size:11px;min-width:36px;text-align:right">${overall.toFixed(1)}</span>
+    </div>`;}).join('');
+  const wsc=scores[winner]||{};
+  document.getElementById('evalContent').innerHTML=`
+    <div class="eval-winner">
+      <span>🏆</span>
+      <div><div class="eval-winner-label">最优策略</div><div class="eval-winner-name">${winner}</div></div>
+      <div class="score-row" style="margin-left:auto;margin-top:0">
+        <div class="score-card"><div class="score-num">${wsc.completeness??'-'}</div><div class="score-dim">完整性</div></div>
+        <div class="score-card"><div class="score-num">${wsc.accuracy??'-'}</div><div class="score-dim">准确性</div></div>
+        <div class="score-card"><div class="score-num">${wsc.reasoning_depth??'-'}</div><div class="score-dim">推理深度</div></div>
+      </div>
+    </div>
+    <div style="margin-bottom:.5rem;font-size:12px;color:var(--ink3);font-weight:500">策略排名</div>
+    ${rows}
+    <div style="margin-top:.75rem;padding:.75rem;background:var(--bg);border-radius:7px;font-size:12px;color:var(--ink2);white-space:pre-line">${ev.summary||''}</div>`;
+}
+
+function switchTab(btn,panelId){
+  document.querySelectorAll('.approach-tab').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll('.approach-panel').forEach(p=>p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById(panelId).classList.add('active');
+}
+
+// ── 初始化 ────────────────────────────────────────────────────────
+(async()=>{
+  try{
+    const r=await fetch('/api/status');
+    const d=await r.json();
+    if(d.tables?.length)renderTableList(d.tables);
+    if(d.llm){
+      document.getElementById('llmModel').value=d.llm.model||'';
+      document.getElementById('llmProvider').value=d.llm.provider||'deepseek';
+      document.getElementById('llmInfo').textContent=`${d.llm.provider}/${d.llm.model}·key=${d.llm.api_key?'✓':'✗'}`;
+    }
+  }catch(e){}
+})();
+</script>
+</body>
+</html>
